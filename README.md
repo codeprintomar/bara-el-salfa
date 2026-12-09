@@ -1,48 +1,61 @@
-# 🎮 برا السالفة | Bara El Salfa
+# برا السالفة 🎭
 
-> An Arabic web game built by CodePrint.
+لعبة جماعية على موبايل واحد: كل اللاعبين يشوفون الكلمة السرية إلا واحد «برا السالفة».
+اللعبة شغالة أوفلاين 100% بعد أول فتح، ومن غير أي سيرفر.
 
-## 🎮 About
+- اللعب: <https://bara-el-salfa.wasmer.app/>
+- المالك: CodePrint
 
-Link : https://bara-el-salfa.wasmer.app/
+## الملفات
 
-**برا السالفة** is a web game created as one of the first published projects by **CodePrint**.
+| الملف | إيه فيه |
+|---|---|
+| `index.html` | هيكل الشاشات |
+| `styles.css` | التصميم كله |
+| `app.js` | منطق اللعبة والحفظ والصوت وصورة النتيجة |
+| `words.js` | بنك الكلمات (12 فئة × 20 كلمة) |
+| `manifest.json` | بيانات التطبيق (PWA) |
+| `sw.js` | الأوفلاين (service worker) |
+| `fonts.css` + `fonts/` | خطوط Cairo و Tajawal مستضافة محليًا |
+| `icons/` | أيقونات التطبيق |
 
-The project started as a simple idea and was later updated to improve the experience and presentation.
+## تشغيل محلي
 
-## ✨ Features
+اللعبة ملفات ثابتة، أي سيرفر ملفات يمشي:
 
-- 🎮 Simple and fun gameplay
-- 🌐 Runs directly in the browser
-- 📱 Mobile-friendly
-- ⚡ Lightweight
-- 🎨 Custom UI
-- 🔊 Sound effects / audio [if applicable]
+```bash
+python -m http.server 8123
+```
 
-## 🛠️ Built With
+وبعدين افتح `http://localhost:8123`.
 
-- HTML
-- CSS
-- JavaScript
+> الأوفلاين محتاج `http://` أو `https://`. لو فتحت `index.html` بالدبل كليك (`file://`) اللعبة هتشتغل بس من غير كاش أوفلاين.
 
-## 🌐 Play Online
+## طريقة اللعب
 
-👉 **[Play Bara El Salfa](YOUR_WEBSITE_LINK)**
+1. اختار الفئة وعدد برا السالفة ووقت كل سؤال وعدد الجولات.
+2. اكتب أسماء اللاعبين (3 على الأقل، ولازم ضعف عدد برا السالفة على الأقل).
+3. كل لاعب ياخد الموبايل يشوف دوره.
+4. وقت الأسئلة: كل لاعب يسأل اللي بعده عن الكلمة من غير ما يقولها.
+5. تصويت: كل لاعب يصوّت على اللي يظنه برا السالفة.
+6. برا السالفة يخمّن الكلمة، ولو عرفها ينجو.
 
-## 📱 Mobile App
+## النقاط
 
-> Android version coming soon.
+- تصويت صح على برا السالفة: **+10** للناخب
+- برا السالفة اللي محدش صوّت عليه: **+15**
+- برا السالفة لو خمّن الكلمة صح: **+15**
+- مفيش خصم نقاط
 
-## 📸 Screenshots
+النقاط بتتجمع على الجولات، والنتيجة النهائية فيها زرار صورة جاهزة للستوري (1080×1920).
 
-Add screenshots of the game here.
+## تحديث الموقع
 
-## 📁 Project Structure
+1. غيّر `VERSION` في `sw.js` مع كل نشر.
+2. ارفع الملفات زي ما هي.
+3. أول فتح بعد النشر بيجيب النسخة الجديدة على طول (الشبكة الأول للملفات اللي بتتغير).
 
-```text
-bara-el-salfa/
-├── index.html
-├── css/
-├── js/
-├── assets/
-└── screenshots/
+## نسخة أندرويد
+
+`BaraElSalfa-1.0.apk` — نفس اللعبة جوه WebView، شغالة أوفلاين من غير إنترنت خالص،
+وفيها تذكير واحد كل يوم الساعة 8 بالليل.
