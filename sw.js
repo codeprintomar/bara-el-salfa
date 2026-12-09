@@ -1,7 +1,7 @@
 /* برا السالفة — service worker
    HTML: network-first (تحديث فوري)، باقي الملفات: cache-first.
    غيّر VERSION مع كل نشر. */
-const VERSION = '3.1.0';
+const VERSION = '3.2.0';
 const CACHE = 'bara-' + VERSION;
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './words.js',

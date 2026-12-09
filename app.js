@@ -107,12 +107,18 @@ function loadState() {
   state.customWords = load('bara.customWords', []);
   state.settings = Object.assign({}, DEFAULT_SETTINGS, load('bara.settings', {}));
   state.history = load('bara.history', []);
+  const saved = load('bara.players', []);
+  state.players = Array.isArray(saved)
+    ? saved.filter(p => p && p.id && typeof p.name === 'string')
+        .map(p => ({ id: p.id, name: p.name, av: p.av || '🎭' }))
+    : [];
 }
 function saveState() {
   save('bara.muted', state.muted);
   save('bara.customWords', state.customWords);
   save('bara.settings', state.settings);
   save('bara.history', state.history.slice(-50));
+  save('bara.players', state.players);
 }
 function saveActive() {
   if (!G || G.done) { drop('bara.active'); return; }
@@ -121,6 +127,7 @@ function saveActive() {
 
 /* ================= الشاشات ================= */
 const SCREENS = ['home','setup','players','pass','role','questions','vote','reveal','guess','round','final','stats'];
+const GAME_SCREENS = ['pass','role','questions','vote','reveal','guess','round','final'];
 
 function showScreen(name) {
   stopTimer();
@@ -137,6 +144,7 @@ function showScreen(name) {
 function go(name, opts) {
   opts = opts || {};
   stopTimer();
+  if (G && GAME_SCREENS.indexOf(name) > -1) G.screen = name === 'role' ? 'pass' : name;
   if (opts.replace) navStack[navStack.length - 1] = name;
   else if (navStack[navStack.length - 1] !== name) navStack.push(name);
   showScreen(name);
@@ -192,9 +200,14 @@ function syncMute() {
 /* ================= الإعداد ================= */
 function categoryList() {
   const list = CATEGORIES.map(c => ({ id: c.id, name: c.name, emoji: c.emoji, words: c.words, count: c.words.length }));
-  if (state.customWords.length >= 6) {
-    list.push({ id: 'custom', name: 'كلماتي', emoji: '✨', words: state.customWords, count: state.customWords.length });
-  }
+  list.push({
+    id: 'custom',
+    name: 'كلماتي',
+    emoji: '✨',
+    words: state.customWords,
+    count: state.customWords.length,
+    needsWords: state.customWords.length < 6
+  });
   return list;
 }
 function currentCategory() {
@@ -204,17 +217,19 @@ function currentCategory() {
 function renderSetup() {
   const grid = $('#cat-grid');
   grid.textContent = '';
-  categoryList().forEach(cat => {
+  const list = categoryList();
+  if (state.settings.catId === 'custom' && state.customWords.length < 6) state.settings.catId = 'food';
+  list.forEach(cat => {
     const b = node('button', 'cat-btn' + (state.settings.catId === cat.id ? ' selected' : ''));
     b.type = 'button';
     b.dataset.cat = cat.id;
     b.appendChild(node('span', 'c-emoji', cat.emoji));
     b.appendChild(node('span', 'c-label', cat.name));
-    b.appendChild(node('span', 'c-count', cat.count + ' كلمة'));
+    b.appendChild(node('span', 'c-count', cat.needsWords ? 'ضيف كلماتك' : cat.count + ' كلمة'));
     if (cat.id === 'custom') b.style.borderStyle = 'dashed';
     grid.appendChild(b);
   });
-  if (!categoryList().some(c => c.id === state.settings.catId)) state.settings.catId = 'food';
+  if (!list.some(c => c.id === state.settings.catId)) state.settings.catId = 'food';
 
   markOption('#opt-outsiders', state.settings.outsiders);
   markOption('#opt-timer', state.settings.timer);
@@ -282,6 +297,7 @@ function renderPlayers() {
     list.appendChild(row);
   });
   $('#player-count-badge').textContent = state.players.length + ' لاعبين';
+  saveState();
 
   const min = minPlayersFor(state.settings.outsiders);
   const hint = $('#players-hint');
@@ -372,6 +388,8 @@ function startRound() {
 
 /* ================= تمرير الهاتف + الدور ================= */
 function renderPass() {
+  if (!G || !G.players.length) return;
+  if (G.roleIdx >= G.players.length) { buildQuestions(); go('questions'); return; }
   const p = G.players[G.roleIdx];
   $('#pass-av').textContent = p.av;
   $('#pass-name').textContent = 'اعطِ الهاتف لـ ' + p.name;
@@ -385,6 +403,7 @@ function renderPass() {
 }
 function renderRole() {
   const p = G.players[G.roleIdx];
+  if (!p) { nextPlayer(); return; }
   const isOut = G.outsiderIds.includes(p.id);
   const card = $('#role-card');
   card.textContent = '';
@@ -435,8 +454,9 @@ function buildQuestions() {
 function playerById(id) { return G.players.find(p => p.id === id) || { name: '؟', av: '👤' }; }
 
 function renderQuestion() {
+  if (!G || !G.questions.length) { buildQuestions(); }
   const q = G.questions[G.qIdx];
-  if (!q) return;
+  if (!q) { go('vote'); return; }
   const from = playerById(q[0]), to = playerById(q[1]);
   $('#q-from-av').textContent = from.av;
   $('#q-from-txt').textContent = '🗣️ ' + from.name + ' يسأل';
@@ -629,9 +649,10 @@ function finishRound() {
     round: G.round,
     word: G.word.w,
     outsiders: G.outsiderIds.map(id => playerById(id).name),
+    outsiderIds: G.outsiderIds.slice(),
     points: Object.assign({}, G.roundPts)
   });
-  if (G.round >= G.settings.rounds) { endGame(); return; }
+  G.lastRound = G.round >= G.settings.rounds;
   G.screen = 'round';
   go('round');
 }
@@ -641,9 +662,12 @@ function renderRoundResult() {
   $('#round-outsiders').textContent = (G.outsiderIds.length > 1 ? 'برا السالفة كانوا: ' : 'برا السالفة كان: ') + outs;
   renderScoreRows($('#round-scores'), G.roundPts, true);
   const next = $('#round-next');
-  next.textContent = 'الجولة ' + (G.round + 1) + ' من ' + G.settings.rounds + ' ←';
+  next.textContent = G.lastRound
+    ? '🏆 النتيجة النهائية'
+    : 'الجولة ' + (G.round + 1) + ' من ' + G.settings.rounds + ' ←';
 }
 function nextRound() {
+  if (G.lastRound) { endGame(); return; }
   G.round++;
   startRound();
 }
@@ -664,7 +688,7 @@ function recordGame() {
       name: p.name,
       av: p.av,
       points: G.total[p.id] || 0,
-      outsider: G.roundLog.filter(r => r.outsiders.includes(p.name)).length
+      outsider: G.roundLog.filter(r => (r.outsiderIds || []).includes(p.id)).length
     }))
   };
   state.history.push(entry);
@@ -710,6 +734,16 @@ function renderFinal() {
     row.appendChild(node('div', 'score-pts', String(r.pts)));
     box.appendChild(row);
   });
+  const wordBox = $('#final-word');
+  if (wordBox) {
+    const lastEntry = G.roundLog.length ? G.roundLog[G.roundLog.length - 1] : null;
+    if (lastEntry) {
+      const w = (wordsForGame() || []).find(x => x.w === lastEntry.word);
+      wordBox.textContent = 'آخر كلمة: ' + (w && w.e ? w.e + ' ' : '') + lastEntry.word;
+    } else {
+      wordBox.textContent = '';
+    }
+  }
   if (rows[0]) sound('correct');
   confetti();
 }
@@ -864,14 +898,15 @@ function renderStats() {
     box.appendChild(empty);
     return;
   }
-  const byName = {};
+  const byKey = {};
   games.forEach(g => g.players.forEach(p => {
-    if (!byName[p.name]) byName[p.name] = { name: p.name, av: p.av, points: 0, games: 0, outsider: 0 };
-    byName[p.name].points += p.points;
-    byName[p.name].games++;
-    byName[p.name].outsider += p.outsider || 0;
+    const key = p.name + '|' + (p.av || '');
+    if (!byKey[key]) byKey[key] = { name: p.name, av: p.av, points: 0, games: 0, outsider: 0 };
+    byKey[key].points += p.points;
+    byKey[key].games++;
+    byKey[key].outsider += p.outsider || 0;
   }));
-  const list = Object.values(byName).sort((a, b) => b.points - a.points);
+  const list = Object.values(byKey).sort((a, b) => b.points - a.points);
   const cards = [
     ['🏆', 'أكتر لاعب فاز', list[0] ? list[0].name : '—', list[0] ? list[0].points + ' نقطة' : ''],
     ['🎮', 'عدد الألعاب', String(games.length), games.reduce((n, g) => n + g.rounds, 0) + ' جولة'],
@@ -1013,6 +1048,7 @@ const ACTIONS = {
   'new-game': () => { G = null; drop('bara.active'); state.players = []; for (let i = 0; i < 4; i++) addPlayerSilent(); go('setup'); },
   'resume': () => resumeGame(),
   'stats': () => go('stats'),
+  'reminder': () => { save('bara.reminder', !load('bara.reminder', true)); syncDailyReminder(); toast(load('bara.reminder', true) ? 'هنفكّرك كل يوم الساعة 8 بالليل 🔔' : 'قفلنا التذكير اليومي 🔕'); },
   'rules': () => openRules(),
   'close-rules': () => closeRules(),
   'install': () => installApp(),
@@ -1094,7 +1130,7 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.dataset && t.dataset.name) {
     const p = state.players.find(x => x.id === t.dataset.name);
-    if (p) p.name = t.value;
+    if (p) { p.name = t.value; saveState(); }
   }
 });
 
@@ -1123,6 +1159,61 @@ if ('serviceWorker' in navigator && !IN_APP && location.protocol !== 'file:') {
   });
 }
 
+/* ================= تذكير يومي (داخل تطبيق الموبايل) ================= */
+const REMINDER_ID = 1001;
+const REMINDER_HOUR = 20;
+const REMINDER_CHANNEL = 'bara-reminder';
+
+function nativeNotifications() {
+  try {
+    const C = window.Capacitor;
+    if (!C) return null;
+    const P = C.Plugins || {};
+    if (P.LocalNotifications && typeof P.LocalNotifications.schedule === 'function') return P.LocalNotifications;
+    if (typeof C.registerPlugin === 'function') {
+      const p = C.registerPlugin('LocalNotifications');
+      if (p && typeof p.schedule === 'function') return p;
+    }
+  } catch (e) {}
+  return null;
+}
+
+function paintReminderBtn(hasBridge) {
+  const b = $('#reminder-btn');
+  if (!b) return;
+  if (!hasBridge) { b.hidden = true; return; }
+  const on = load('bara.reminder', true);
+  b.hidden = false;
+  b.textContent = on ? '🔔 التذكير اليومي شغال' : '🔕 التذكير اليومي مقفول';
+}
+
+async function syncDailyReminder() {
+  const LN = nativeNotifications();
+  paintReminderBtn(!!LN);
+  if (!LN) return;
+  const on = load('bara.reminder', true);
+  try {
+    if (LN.cancel) { try { await LN.cancel({ notifications: [{ id: REMINDER_ID }] }); } catch (e) {} }
+    if (!on) return;
+    if (LN.requestPermissions) {
+      const perm = await LN.requestPermissions();
+      if (perm && perm.display && perm.display !== 'granted') return;
+    }
+    if (LN.createChannel) {
+      try { await LN.createChannel({ id: REMINDER_CHANNEL, name: 'تذكير برا السالفة', importance: 4, visibility: 1 }); } catch (e) {}
+    }
+    await LN.schedule({
+      notifications: [{
+        id: REMINDER_ID,
+        title: 'برا السالفة 🎭',
+        body: 'وقت اللعب! اجمع أصحابك واعرف مين برا السالفة.',
+        channelId: REMINDER_CHANNEL,
+        schedule: { on: { hour: REMINDER_HOUR, minute: 0 }, repeats: true, allowWhileIdle: true }
+      }]
+    });
+  } catch (e) {}
+}
+
 /* ================= التشغيل ================= */
 function boot() {
   loadState();
@@ -1136,5 +1227,6 @@ function boot() {
     navStack.push('setup');
   }
   saveState();
+  syncDailyReminder();
 }
 boot();
